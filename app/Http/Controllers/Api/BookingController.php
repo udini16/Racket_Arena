@@ -110,6 +110,38 @@ class BookingController extends Controller
         ], 201);
     }
 
+    // POST /api/bookings/{id}/cancel (Customer cancels own pending booking request)
+    public function cancel(Request $request, $id)
+    {
+        $booking = Booking::findOrFail($id);
+
+        if ((int) $booking->user_id !== (int) $request->user()->id) {
+            return response()->json([
+                'message' => 'Unauthorized to cancel this booking.'
+            ], 403);
+        }
+
+        if ($booking->status === 'cancelled') {
+            return response()->json([
+                'message' => 'This booking request is already cancelled.'
+            ], 422);
+        }
+
+        if ($booking->status !== 'pending') {
+            return response()->json([
+                'message' => 'Only pending booking requests can be cancelled.'
+            ], 422);
+        }
+
+        $booking->update(['status' => 'cancelled']);
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Booking request cancelled successfully.',
+            'data' => $booking
+        ]);
+    }
+
     // PUT /api/bookings/{id}/status (Employee/Admin Only)
     public function updateStatus(Request $request, $id)
     {

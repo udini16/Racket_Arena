@@ -35,6 +35,7 @@ Route::middleware('auth:sanctum')->group(function () {
         return $request->user();
     });
     Route::post('/bookings/{id}/pay', [PaymentController::class, 'checkout']);
+    Route::post('/bookings/{id}/cancel', [BookingController::class, 'cancel']);
 
     // 2. ADMIN ONLY ROUTES
     Route::middleware('role:admin')->group(function () {

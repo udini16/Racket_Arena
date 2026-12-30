@@ -276,6 +276,7 @@
         let hourlyRate = 10;
         let allCourts = [];
         let allBookings = [];
+        const myBookingsMap = new Map();
 
         // Check for payment success param in URL
         const urlParams = new URLSearchParams(window.location.search);
@@ -372,7 +373,9 @@
                 
                 if(!json.data || json.data.length === 0) { list.innerHTML = '<p class="text-gray-400 italic">No bookings found.</p>'; return; }
 
+                myBookingsMap.clear();
                 list.innerHTML = json.data.map(b => {
+                    myBookingsMap.set(Number(b.id), b);
                     const dateObj = parseDbDate(b.start_time);
                     const dateDisplay = dateObj.toLocaleDateString();
                     const timeDisplay = dateObj.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -383,31 +386,36 @@
                     let mainText = '';
 
                     if (b.status === 'pending') {
-                        statusBadge = `<span class="bg-yellow-100 text-yellow-700 px-3 py-1 rounded-full text-xs font-bold capitalize">Pending Payment</span>`;
+                        statusBadge = `<span class="bg-yellow-100 text-yellow-700 px-3 py-1 rounded-full text-xs font-bold capitalize whitespace-nowrap shrink-0">Pending Payment</span>`;
                         actionHtml = `
-                            <button onclick="payWithFPX(${b.id})" class="bg-blue-600 text-white hover:bg-blue-700 px-4 py-2 rounded shadow-sm text-xs font-bold transition flex items-center gap-2 animate-pulse">
-                                <i class="fa-regular fa-credit-card"></i> Pay Now
-                            </button>
+                            <div class="flex items-center gap-2 shrink-0">
+                                <button onclick="confirmCancelBooking(${b.id})" class="bg-white text-rose-600 hover:bg-rose-50 border border-rose-200 hover:border-rose-300 px-3.5 py-2 rounded-lg text-xs font-bold transition flex items-center gap-1.5 whitespace-nowrap">
+                                    <i class="fa-solid fa-xmark"></i> Cancel
+                                </button>
+                                <button onclick="payWithFPX(${b.id})" class="bg-blue-600 text-white hover:bg-blue-700 px-4 py-2 rounded-lg shadow-sm text-xs font-bold transition flex items-center gap-2 whitespace-nowrap animate-pulse">
+                                    <i class="fa-regular fa-credit-card"></i> Pay Now
+                                </button>
+                            </div>
                         `;
                         mainText = `<span class="text-slate-600 italic">Booking #${b.id}</span>`;
                     } 
                     else if (b.status === 'confirmed') {
-                        statusBadge = `<span class="bg-emerald-100 text-emerald-700 px-3 py-1 rounded-full text-xs font-bold capitalize">Paid</span>`;
+                        statusBadge = `<span class="bg-emerald-100 text-emerald-700 px-3 py-1 rounded-full text-xs font-bold capitalize whitespace-nowrap shrink-0">Paid</span>`;
                         if (b.court) {
                             mainText = `<span class="text-gray-800">${b.court.name}</span>`;
-                            actionHtml = `<span class="text-xs text-emerald-600 font-bold"><i class="fa-solid fa-check-circle"></i> Booked</span>`;
+                            actionHtml = `<span class="text-xs text-emerald-600 font-bold whitespace-nowrap"><i class="fa-solid fa-check-circle"></i> Booked</span>`;
                         } else {
                             mainText = `<span class="text-orange-500 italic"><i class="fa-solid fa-hourglass-half"></i> Awaiting Court Assignment</span>`;
-                            actionHtml = `<span class="text-xs text-gray-400">Staff is reviewing</span>`;
+                            actionHtml = `<span class="text-xs text-gray-400 whitespace-nowrap">Staff is reviewing</span>`;
                         }
                     } 
                     else if (b.status === 'completed') {
-                        statusBadge = `<span class="bg-blue-100 text-blue-700 px-3 py-1 rounded-full text-xs font-bold capitalize">Completed</span>`;
+                        statusBadge = `<span class="bg-blue-100 text-blue-700 px-3 py-1 rounded-full text-xs font-bold capitalize whitespace-nowrap shrink-0">Completed</span>`;
                         mainText = b.court ? b.court.name : 'Unknown Court';
-                        actionHtml = `<span class="text-xs text-blue-600 font-bold">Done</span>`;
+                        actionHtml = `<span class="text-xs text-blue-600 font-bold whitespace-nowrap">Done</span>`;
                     } 
                     else {
-                        statusBadge = `<span class="bg-red-100 text-red-700 px-3 py-1 rounded-full text-xs font-bold capitalize">Cancelled</span>`;
+                        statusBadge = `<span class="bg-red-100 text-red-700 px-3 py-1 rounded-full text-xs font-bold capitalize whitespace-nowrap shrink-0">Cancelled</span>`;
                         mainText = `Booking #${b.id}`;
                     }
 
@@ -430,7 +438,7 @@
                                 </div>
                             </div>
                         </div>
-                        <div class="flex items-center gap-4 w-full md:w-auto justify-end">
+                        <div class="flex items-center gap-3 w-full md:w-auto justify-end shrink-0">
                             ${actionHtml}
                             ${statusBadge}
                         </div>
@@ -638,6 +646,7 @@
             secondaryText = null,
             summary = null,
             autoRedirectMs = 0,
+            focusSecondary = false,
             onPrimary = null,
             onClose = null
         }) {
@@ -656,6 +665,12 @@
                     iconWrap: 'w-16 h-16 rounded-full bg-amber-50 ring-8 ring-amber-50/70 text-amber-500 flex items-center justify-center text-3xl mb-4',
                     icon: 'fa-solid fa-triangle-exclamation',
                     primaryBtn: 'flex-1 py-2.5 px-5 bg-amber-500 hover:bg-amber-600 text-white font-bold text-sm rounded-xl shadow-md shadow-amber-200 transition flex items-center justify-center gap-2'
+                },
+                danger: {
+                    accent: 'h-1.5 w-full bg-gradient-to-r from-rose-500 to-red-600',
+                    iconWrap: 'w-16 h-16 rounded-full bg-rose-50 ring-8 ring-rose-50/70 text-rose-600 flex items-center justify-center text-3xl mb-4',
+                    icon: 'fa-solid fa-ban',
+                    primaryBtn: 'flex-1 py-2.5 px-5 bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm rounded-xl shadow-md shadow-rose-200 transition flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-wait'
                 },
                 error: {
                     accent: 'h-1.5 w-full bg-gradient-to-r from-rose-500 to-red-600',
@@ -736,11 +751,101 @@
 
             activeDialogHandlers = { onPrimary, onClose };
 
+            // Put autofocus on the safe action for destructive confirmations
+            const focusTarget = (focusSecondary && secondaryText) ? statusDialogSecondaryBtn : statusDialogPrimaryBtn;
+            statusDialogPrimaryBtn.autofocus = (focusTarget === statusDialogPrimaryBtn);
+            statusDialogSecondaryBtn.autofocus = (focusTarget === statusDialogSecondaryBtn);
+
             if (!statusDialog.open) {
                 statusDialog.showModal();
             } else {
-                statusDialogPrimaryBtn.focus();
+                focusTarget.focus();
             }
+        }
+
+        function confirmCancelBooking(id) {
+            const booking = myBookingsMap.get(Number(id));
+            let summary = null;
+
+            if (booking) {
+                const startObj = parseDbDate(booking.start_time);
+                const endObj = parseDbDate(booking.end_time);
+                const prettyDate = startObj.toLocaleDateString(undefined, {
+                    weekday: 'short',
+                    month: 'short',
+                    day: 'numeric',
+                    year: 'numeric'
+                });
+                const startLabel = startObj.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+                const endLabel = endObj.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+                const durationHrs = Math.max(1, Math.round((endObj - startObj) / 3600000));
+                const priceVal = booking.total_price ? Math.abs(parseFloat(booking.total_price)).toFixed(2) : '0.00';
+
+                summary = {
+                    id: booking.id,
+                    schedule: `${prettyDate} • ${startLabel} – ${endLabel}`,
+                    duration: `${durationHrs} ${durationHrs === 1 ? 'Hour' : 'Hours'}`,
+                    price: `RM${priceVal}`
+                };
+            }
+
+            let cancelling = false;
+            showStatusDialog({
+                variant: 'danger',
+                title: 'Cancel Booking Request?',
+                message: 'Are you sure you want to cancel this pending booking request? This action cannot be undone.',
+                primaryText: 'Yes, Cancel',
+                primaryIcon: 'fa-solid fa-ban',
+                secondaryText: 'Keep Booking',
+                focusSecondary: true,
+                summary,
+                onPrimary: async () => {
+                    if (cancelling) return;
+                    cancelling = true;
+                    statusDialogPrimaryBtn.disabled = true;
+                    statusDialogSecondaryBtn.disabled = true;
+                    document.getElementById('statusDialogPrimaryIcon').className = 'fa-solid fa-spinner fa-spin';
+                    document.getElementById('statusDialogPrimaryText').textContent = 'Cancelling...';
+
+                    try {
+                        const res = await fetch(`/api/bookings/${id}/cancel`, {
+                            method: 'POST',
+                            headers: {
+                                'Authorization': `Bearer ${token}`,
+                                'Accept': 'application/json'
+                            }
+                        });
+                        const json = await res.json();
+
+                        if (res.ok) {
+                            await Promise.all([loadMyBookings(), loadAllBookings()]);
+                            initTimeOptions();
+                            handleTimeChange();
+
+                            showStatusDialog({
+                                variant: 'success',
+                                title: 'Booking Cancelled',
+                                message: `Booking #${id} has been cancelled successfully.`,
+                                primaryText: 'Done'
+                            });
+                        } else {
+                            showStatusDialog({
+                                variant: 'error',
+                                title: 'Cancellation Failed',
+                                message: json.message || 'Could not cancel this booking request.',
+                                primaryText: 'Got it'
+                            });
+                        }
+                    } catch (e) {
+                        showStatusDialog({
+                            variant: 'error',
+                            title: 'Network Error',
+                            message: 'Unable to reach the server. Please check your connection and try again.',
+                            primaryText: 'Got it'
+                        });
+                    }
+                }
+            });
         }
 
         async function bookCourt() {
