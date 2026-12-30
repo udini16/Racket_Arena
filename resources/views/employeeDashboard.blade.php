@@ -256,7 +256,7 @@
                                     labels: ['Completed', 'Confirmed', 'Pending', 'Cancelled'],
                                     datasets: [{ label: 'Bookings', data: nextBookingData, backgroundColor: ['#3b82f6', '#10b981', '#f59e0b', '#ef4444'], borderWidth: 1 }]
                                 },
-                                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
+                                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
                             });
                         }
                     }
