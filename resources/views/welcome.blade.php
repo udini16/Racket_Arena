@@ -63,7 +63,7 @@
                 <span class="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-indigo-600">On Premier Courts</span>
             </h1>
             <p class="text-lg text-slate-600 mb-10 max-w-2xl mx-auto leading-relaxed">
-                Experience badminton like never before. 4 Professional-grade courts equipped with BWF-certified flooring and stadium-quality lighting.
+                Experience badminton like never before. {{ $totalCourts }} professional-grade {{ \Illuminate\Support\Str::plural('court', $totalCourts) }} equipped with BWF-certified flooring and stadium-quality lighting.
             </p>
             <div class="flex flex-col sm:flex-row gap-4 justify-center">
                 <a href="{{ route('login') }}" class="inline-flex items-center justify-center px-8 py-4 text-base font-bold text-white transition-all duration-200 bg-blue-600 border border-transparent rounded-full hover:bg-blue-700 shadow-xl shadow-blue-200/50">
@@ -81,8 +81,8 @@
     <div class="bg-slate-900 py-12">
         <div class="max-w-7xl mx-auto px-6 grid grid-cols-2 md:grid-cols-4 gap-8 text-center">
             <div>
-                <!-- Dynamic Court Count from DB -->
-                <div class="text-4xl font-bold text-white mb-1">{{ \App\Models\Court::count() }}</div>
+                <!-- Dynamic Active Court Count from DB -->
+                <div class="text-4xl font-bold text-white mb-1">{{ $totalCourts }}</div>
                 <div class="text-slate-400 text-sm font-medium uppercase">Standard Courts</div>
             </div>
             <div>
@@ -174,7 +174,7 @@
                     <div class="p-6">
                         <h3 class="text-lg font-bold text-slate-900">Pro-Grade Synthetic Mats</h3>
                         <p class="text-slate-500 text-sm mt-2">
-                            All 4 courts feature 5mm thick professional synthetic flooring designed for optimal grip, shock absorption, and knee protection.
+                            All {{ $totalCourts }} {{ \Illuminate\Support\Str::plural('court', $totalCourts) }} feature 5mm thick professional synthetic flooring designed for optimal grip, shock absorption, and knee protection.
                         </p>
                     </div>
                 </div>
