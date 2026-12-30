@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Login - Racket Arena</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
     <!-- FontAwesome -->
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     
@@ -312,31 +313,6 @@
             width: 40px;
         }
 
-        footer {
-            background-color: #222;
-            color: #fff;
-            font-size: 14px;
-            bottom: 0;
-            position: fixed;
-            left: 0;
-            right: 0;
-            text-align: center;
-            z-index: 999;
-        }
-
-        footer p {
-            margin: 10px 0;
-        }
-
-        footer i {
-            color: #007bff;
-        }
-
-        footer a {
-            color: #3c97bf;
-            text-decoration: none;
-        }
-
         .error-text {
             color: #e74c3c;
             font-size: 11px;
@@ -463,14 +439,6 @@
         </div>
     </div>
 </div>
-
-<footer>
-    <p>
-        Created with <i class="fa fa-heart"></i> by
-        <a target="_blank" href="https://florin-pop.com">Florin Pop</a>
-        - Modified for Racket Arena
-    </p>
-</footer>
 
 <script>
     // --- Animation / Slider Logic ---
