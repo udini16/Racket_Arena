@@ -6,6 +6,92 @@
     <title>Customer Dashboard</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        /* Native modal dialog scroll containment */
+        dialog.ra-dialog:modal {
+            overscroll-behavior: contain;
+        }
+        dialog.ra-dialog::backdrop {
+            overflow: hidden;
+            overscroll-behavior: contain;
+            background-color: rgb(15 23 42 / 0);
+            backdrop-filter: blur(0px);
+            transition-property: background-color, backdrop-filter, display, overlay;
+            transition-duration: 0.25s;
+            transition-timing-function: ease-out;
+            transition-behavior: allow-discrete;
+        }
+
+        /* Base (closed/exit) state */
+        dialog.ra-dialog {
+            margin: auto;
+            padding: 0;
+            border: 0;
+            width: min(calc(100vw - 2rem), 27rem);
+            max-width: 100%;
+            border-radius: 1.25rem;
+            background-color: #ffffff;
+            box-shadow: 0 25px 50px -12px rgb(15 23 42 / 0.28), 0 0 0 1px rgb(15 23 42 / 0.06);
+            overflow: hidden;
+            opacity: 0;
+            transition-property: opacity, transform, display, overlay;
+            transition-duration: 0.25s;
+            transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+            transition-behavior: allow-discrete;
+
+            @media (prefers-reduced-motion: no-preference) {
+                transform: scale(0.94) translateY(8px);
+            }
+        }
+
+        /* Open state with @starting-style entry animation and [data-closing] exit fallback */
+        dialog.ra-dialog[open]:where(:not([data-closing])) {
+            opacity: 1;
+
+            @starting-style {
+                opacity: 0;
+            }
+
+            @media (prefers-reduced-motion: no-preference) {
+                transform: scale(1) translateY(0);
+
+                @starting-style {
+                    transform: scale(0.94) translateY(8px);
+                }
+            }
+
+            &::backdrop {
+                background-color: rgb(15 23 42 / 0.55);
+                backdrop-filter: blur(4px);
+
+                @starting-style {
+                    background-color: rgb(15 23 42 / 0);
+                    backdrop-filter: blur(0px);
+                }
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            dialog.ra-dialog,
+            dialog.ra-dialog::backdrop {
+                transition-duration: 0.1s;
+            }
+        }
+
+        @keyframes raProgressShrink {
+            from { transform: scaleX(1); }
+            to { transform: scaleX(0); }
+        }
+        .ra-progress-bar {
+            transform-origin: left center;
+            animation: raProgressShrink var(--ra-duration, 3000ms) linear forwards;
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .ra-progress-bar {
+                animation: none;
+            }
+        }
+    </style>
 </head>
 <body class="bg-gray-50 font-sans">
 
@@ -121,6 +207,69 @@
             </div>
         </div>
     </div>
+
+    <!-- STATUS / BOOKING POPUP DIALOG -->
+    <dialog id="statusDialog" closedby="any" aria-labelledby="statusDialogTitle" aria-describedby="statusDialogMessage" class="ra-dialog">
+        <div id="statusDialogAccent" class="h-1.5 w-full bg-gradient-to-r from-emerald-500 to-blue-600"></div>
+        <div class="relative p-6 sm:p-7">
+            <button type="button" id="statusDialogCloseBtn" aria-label="Close dialog" class="absolute top-4 right-4 w-8 h-8 rounded-full text-gray-400 hover:text-gray-600 hover:bg-gray-100 flex items-center justify-center transition">
+                <i class="fa-solid fa-xmark text-base"></i>
+            </button>
+
+            <div class="flex flex-col items-center text-center">
+                <div id="statusDialogIconWrap" class="w-16 h-16 rounded-full bg-emerald-50 ring-8 ring-emerald-50/70 text-emerald-600 flex items-center justify-center text-3xl mb-4">
+                    <i id="statusDialogIcon" class="fa-solid fa-circle-check"></i>
+                </div>
+                <h1 id="statusDialogTitle" class="text-xl font-bold text-gray-900 tracking-tight">Request Created!</h1>
+                <p id="statusDialogMessage" class="text-sm text-gray-500 mt-1.5 leading-relaxed">Your booking request has been saved. Redirecting you to FPX payment...</p>
+            </div>
+
+            <!-- Booking Summary Card (shown for newly created bookings) -->
+            <div id="statusDialogSummary" class="hidden mt-5 bg-slate-50 border border-slate-200/80 rounded-xl p-4 space-y-2.5 text-sm">
+                <div class="flex justify-between items-center">
+                    <span class="text-gray-500">Booking ID</span>
+                    <span id="summaryBookingId" class="font-mono font-bold text-slate-800">#--</span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-gray-500">Schedule</span>
+                    <span id="summarySchedule" class="font-semibold text-slate-800 text-right">--</span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-gray-500">Duration</span>
+                    <span id="summaryDuration" class="font-medium text-slate-700">--</span>
+                </div>
+                <div class="border-t border-slate-200 pt-2.5 flex justify-between items-center">
+                    <span class="text-gray-600 font-semibold">Total Amount</span>
+                    <span id="summaryPrice" class="text-lg font-bold text-emerald-600">RM0.00</span>
+                </div>
+            </div>
+
+            <!-- Auto-redirect Progress Bar -->
+            <div id="statusDialogProgressWrap" class="hidden mt-4">
+                <div class="flex items-center justify-between text-xs text-gray-500 mb-1.5">
+                    <span id="statusDialogCountdown" class="font-medium flex items-center gap-1.5">
+                        <i class="fa-solid fa-shield-halved text-blue-500"></i>
+                        <span id="statusDialogCountdownText">Redirecting to payment in 3s...</span>
+                    </span>
+                    <span class="text-[11px] text-gray-400 font-medium">FPX Secure</span>
+                </div>
+                <div class="h-1.5 w-full bg-gray-100 rounded-full overflow-hidden">
+                    <div id="statusDialogProgressBar" class="h-full bg-gradient-to-r from-emerald-500 to-blue-600 rounded-full"></div>
+                </div>
+            </div>
+
+            <!-- Actions -->
+            <form method="dialog" id="statusDialogForm" class="mt-6 flex flex-col-reverse sm:flex-row gap-2.5">
+                <button type="submit" value="later" id="statusDialogSecondaryBtn" class="hidden flex-1 py-2.5 px-4 bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold text-sm rounded-xl transition">
+                    Pay Later
+                </button>
+                <button type="submit" value="primary" id="statusDialogPrimaryBtn" autofocus class="flex-1 py-2.5 px-5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm rounded-xl shadow-md shadow-blue-200 transition flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-wait">
+                    <i id="statusDialogPrimaryIcon" class="fa-regular fa-credit-card"></i>
+                    <span id="statusDialogPrimaryText">Proceed to Payment</span>
+                </button>
+            </form>
+        </div>
+    </dialog>
 
     <script>
         const token = localStorage.getItem('token');
@@ -301,10 +450,20 @@
                 if (json.payment_url) {
                     window.location.href = json.payment_url;
                 } else {
-                    alert("Payment initiation failed: " + (json.message || "Unknown error"));
+                    showStatusDialog({
+                        variant: 'error',
+                        title: 'Payment Failed',
+                        message: 'Payment initiation failed: ' + (json.message || 'Unknown error'),
+                        primaryText: 'Got it'
+                    });
                 }
             } catch (e) {
-                alert("Payment network error.");
+                showStatusDialog({
+                    variant: 'error',
+                    title: 'Connection Error',
+                    message: 'Unable to reach the payment gateway. Please check your internet connection and try again.',
+                    primaryText: 'Got it'
+                });
             }
         }
 
@@ -346,7 +505,358 @@
             } 
         }
 
-        async function bookCourt() { const dateStr = document.getElementById('bookingDate').value; const hourInt = parseInt(document.getElementById('startHour').value); const durationInt = parseInt(document.getElementById('duration').value); if(!dateStr || isNaN(hourInt)) return alert("Please select date and a valid time."); const endHourInt = hourInt + durationInt; const fmt = (h) => `${h.toString().padStart(2, '0')}:00:00`; const payload = { date: dateStr, duration: durationInt, start_time: `${dateStr} ${fmt(hourInt)}`, end_time: `${dateStr} ${fmt(endHourInt)}` }; try { const res = await fetch('/api/bookings', { method: 'POST', headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json', 'Accept': 'application/json' }, body: JSON.stringify(payload) }); const json = await res.json(); if (res.ok) { alert('Request Created! Redirecting to payment...'); payWithFPX(json.data.id); } else { let msg = json.message || 'Error occurred'; if(json.errors) { const firstKey = Object.keys(json.errors)[0]; msg = json.errors[firstKey][0]; } alert('Error: ' + msg); } } catch (err) { alert("Network error."); } }
+        // --- MODERN STATUS DIALOG & TOP-LAYER ANIMATION FALLBACKS ---
+        const statusDialog = document.getElementById('statusDialog');
+        const statusDialogForm = document.getElementById('statusDialogForm');
+        const statusDialogCloseBtn = document.getElementById('statusDialogCloseBtn');
+        const statusDialogPrimaryBtn = document.getElementById('statusDialogPrimaryBtn');
+        const statusDialogSecondaryBtn = document.getElementById('statusDialogSecondaryBtn');
+
+        let supportsDisplayTransition;
+        function canTransitionDisplay() {
+            if (supportsDisplayTransition !== undefined) return supportsDisplayTransition;
+            if (!window.CSS?.supports?.('transition-behavior', 'allow-discrete') || !document.body) {
+                return false;
+            }
+            const probe = document.createElement('div');
+            probe.style.cssText = 'transition: display 1s allow-discrete !important; display: block;';
+            document.body.appendChild(probe);
+            getComputedStyle(probe).display;
+            probe.style.display = 'none';
+            supportsDisplayTransition = getComputedStyle(probe).display === 'block';
+            probe.remove();
+            return supportsDisplayTransition;
+        }
+
+        function supportsTopLayerExit() {
+            return Boolean(window.CSS?.supports?.('overlay', 'auto') && canTransitionDisplay());
+        }
+
+        async function closeTopLayer(element, returnValue = '') {
+            if (!element.open) return;
+            if (!supportsTopLayerExit()) {
+                element.setAttribute('data-closing', '');
+                const animations = element.getAnimations({ subtree: true });
+                if (animations.length > 0) {
+                    await Promise.race([
+                        Promise.allSettled(animations.map((a) => a.finished)),
+                        new Promise((r) => setTimeout(r, 2000)),
+                    ]);
+                }
+                if (!element.hasAttribute('data-closing')) return;
+                element.removeAttribute('data-closing');
+            }
+            element.close(returnValue);
+        }
+
+        // Light-dismiss fallback for browsers without native closedby support (e.g. Safari)
+        if (!('closedBy' in HTMLDialogElement.prototype)) {
+            const isOutsideDialog = (e, dialog) => {
+                const r = dialog.getBoundingClientRect();
+                return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+            };
+            let pressedOutside = false;
+            statusDialog.addEventListener('pointerdown', (e) => {
+                pressedOutside = isOutsideDialog(e, statusDialog);
+            });
+            statusDialog.addEventListener('pointerup', (e) => {
+                if (pressedOutside && isOutsideDialog(e, statusDialog)) {
+                    closeTopLayer(statusDialog, '');
+                }
+            });
+        }
+
+        // Animate Esc / light-dismiss cancel on browsers without native top-layer exit transitions
+        statusDialog.addEventListener('cancel', (event) => {
+            if (!supportsTopLayerExit()) {
+                event.preventDefault();
+                closeTopLayer(statusDialog, '');
+            }
+        });
+
+        let activeRedirectTimeout = null;
+        let activeCountdownInterval = null;
+        let activeDialogHandlers = { onPrimary: null, onClose: null };
+
+        function clearRedirectTimers() {
+            if (activeRedirectTimeout) {
+                clearTimeout(activeRedirectTimeout);
+                activeRedirectTimeout = null;
+            }
+            if (activeCountdownInterval) {
+                clearInterval(activeCountdownInterval);
+                activeCountdownInterval = null;
+            }
+        }
+
+        statusDialogCloseBtn.addEventListener('click', () => {
+            closeTopLayer(statusDialog, 'dismiss');
+        });
+
+        statusDialogForm.addEventListener('submit', (event) => {
+            const action = event.submitter?.value || '';
+            if (action === 'primary' && typeof activeDialogHandlers.onPrimary === 'function') {
+                event.preventDefault();
+                activeDialogHandlers.onPrimary();
+                return;
+            }
+            if (!supportsTopLayerExit()) {
+                event.preventDefault();
+                closeTopLayer(statusDialog, action);
+            }
+        });
+
+        statusDialog.addEventListener('close', () => {
+            clearRedirectTimers();
+            const result = statusDialog.returnValue;
+            statusDialog.returnValue = '';
+            const onClose = activeDialogHandlers.onClose;
+            activeDialogHandlers = { onPrimary: null, onClose: null };
+            if (typeof onClose === 'function') {
+                onClose(result);
+            }
+        });
+
+        function formatHourLabel(hour24) {
+            let displayHour = hour24;
+            let suffix = '';
+            if (displayHour >= 24) {
+                displayHour -= 24;
+                suffix = ' (Next Day)';
+            }
+            const ampm = displayHour >= 12 ? 'PM' : 'AM';
+            const h = displayHour % 12 || 12;
+            return `${h}:00 ${ampm}${suffix}`;
+        }
+
+        function showStatusDialog({
+            variant = 'success',
+            title,
+            message,
+            primaryText = 'OK',
+            primaryIcon = null,
+            secondaryText = null,
+            summary = null,
+            autoRedirectMs = 0,
+            onPrimary = null,
+            onClose = null
+        }) {
+            clearRedirectTimers();
+            statusDialog.removeAttribute('data-closing');
+
+            const variants = {
+                success: {
+                    accent: 'h-1.5 w-full bg-gradient-to-r from-emerald-500 to-blue-600',
+                    iconWrap: 'w-16 h-16 rounded-full bg-emerald-50 ring-8 ring-emerald-50/70 text-emerald-600 flex items-center justify-center text-3xl mb-4',
+                    icon: 'fa-solid fa-circle-check',
+                    primaryBtn: 'flex-1 py-2.5 px-5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm rounded-xl shadow-md shadow-blue-200 transition flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-wait'
+                },
+                warning: {
+                    accent: 'h-1.5 w-full bg-gradient-to-r from-amber-400 to-orange-500',
+                    iconWrap: 'w-16 h-16 rounded-full bg-amber-50 ring-8 ring-amber-50/70 text-amber-500 flex items-center justify-center text-3xl mb-4',
+                    icon: 'fa-solid fa-triangle-exclamation',
+                    primaryBtn: 'flex-1 py-2.5 px-5 bg-amber-500 hover:bg-amber-600 text-white font-bold text-sm rounded-xl shadow-md shadow-amber-200 transition flex items-center justify-center gap-2'
+                },
+                error: {
+                    accent: 'h-1.5 w-full bg-gradient-to-r from-rose-500 to-red-600',
+                    iconWrap: 'w-16 h-16 rounded-full bg-rose-50 ring-8 ring-rose-50/70 text-rose-600 flex items-center justify-center text-3xl mb-4',
+                    icon: 'fa-solid fa-circle-exclamation',
+                    primaryBtn: 'flex-1 py-2.5 px-5 bg-slate-800 hover:bg-slate-900 text-white font-bold text-sm rounded-xl shadow-md shadow-slate-200 transition flex items-center justify-center gap-2'
+                }
+            };
+
+            const style = variants[variant] || variants.success;
+            document.getElementById('statusDialogAccent').className = style.accent;
+            document.getElementById('statusDialogIconWrap').className = style.iconWrap;
+            document.getElementById('statusDialogIcon').className = style.icon;
+            document.getElementById('statusDialogTitle').textContent = title;
+            document.getElementById('statusDialogMessage').textContent = message;
+
+            // Summary block
+            const summaryEl = document.getElementById('statusDialogSummary');
+            if (summary) {
+                document.getElementById('summaryBookingId').textContent = `#${summary.id}`;
+                document.getElementById('summarySchedule').textContent = summary.schedule;
+                document.getElementById('summaryDuration').textContent = summary.duration;
+                document.getElementById('summaryPrice').textContent = summary.price;
+                summaryEl.classList.remove('hidden');
+            } else {
+                summaryEl.classList.add('hidden');
+            }
+
+            // Primary & secondary buttons
+            statusDialogPrimaryBtn.className = style.primaryBtn;
+            statusDialogPrimaryBtn.disabled = false;
+            document.getElementById('statusDialogPrimaryText').textContent = primaryText;
+            const primaryIconEl = document.getElementById('statusDialogPrimaryIcon');
+            if (primaryIcon) {
+                primaryIconEl.className = primaryIcon;
+                primaryIconEl.classList.remove('hidden');
+            } else {
+                primaryIconEl.classList.add('hidden');
+            }
+
+            if (secondaryText) {
+                statusDialogSecondaryBtn.textContent = secondaryText;
+                statusDialogSecondaryBtn.disabled = false;
+                statusDialogSecondaryBtn.classList.remove('hidden');
+            } else {
+                statusDialogSecondaryBtn.classList.add('hidden');
+            }
+
+            // Optional auto-redirect progress bar
+            const progressWrap = document.getElementById('statusDialogProgressWrap');
+            const progressBar = document.getElementById('statusDialogProgressBar');
+            const countdownText = document.getElementById('statusDialogCountdownText');
+            if (autoRedirectMs > 0 && typeof onPrimary === 'function') {
+                progressWrap.classList.remove('hidden');
+                progressBar.classList.remove('ra-progress-bar');
+                progressBar.style.setProperty('--ra-duration', `${autoRedirectMs}ms`);
+                void progressBar.offsetWidth;
+                progressBar.classList.add('ra-progress-bar');
+
+                let secondsLeft = Math.ceil(autoRedirectMs / 1000);
+                countdownText.textContent = `Redirecting to payment in ${secondsLeft}s...`;
+                activeCountdownInterval = setInterval(() => {
+                    secondsLeft = Math.max(0, secondsLeft - 1);
+                    if (secondsLeft > 0) {
+                        countdownText.textContent = `Redirecting to payment in ${secondsLeft}s...`;
+                    } else {
+                        countdownText.textContent = 'Connecting to FPX gateway...';
+                    }
+                }, 1000);
+
+                activeRedirectTimeout = setTimeout(() => {
+                    onPrimary();
+                }, autoRedirectMs);
+            } else {
+                progressWrap.classList.add('hidden');
+                progressBar.classList.remove('ra-progress-bar');
+            }
+
+            activeDialogHandlers = { onPrimary, onClose };
+
+            if (!statusDialog.open) {
+                statusDialog.showModal();
+            } else {
+                statusDialogPrimaryBtn.focus();
+            }
+        }
+
+        async function bookCourt() {
+            const dateStr = document.getElementById('bookingDate').value;
+            const hourInt = parseInt(document.getElementById('startHour').value);
+            const durationInt = parseInt(document.getElementById('duration').value);
+
+            if (!dateStr || isNaN(hourInt)) {
+                showStatusDialog({
+                    variant: 'warning',
+                    title: 'Select Date & Time',
+                    message: 'Please choose a valid booking date and available start time before submitting.',
+                    primaryText: 'Okay'
+                });
+                return;
+            }
+
+            const endHourInt = hourInt + durationInt;
+            const fmt = (h) => `${h.toString().padStart(2, '0')}:00:00`;
+            const payload = {
+                date: dateStr,
+                duration: durationInt,
+                start_time: `${dateStr} ${fmt(hourInt)}`,
+                end_time: `${dateStr} ${fmt(endHourInt)}`
+            };
+
+            const submitBtn = document.getElementById('submitBtn');
+            const originalBtnHtml = submitBtn.innerHTML;
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-2"></i>Creating Request...';
+
+            try {
+                const res = await fetch('/api/bookings', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json'
+                    },
+                    body: JSON.stringify(payload)
+                });
+                const json = await res.json();
+
+                if (res.ok) {
+                    loadMyBookings();
+                    const booking = json.data || {};
+                    const [y, m, d] = dateStr.split('-').map(Number);
+                    const prettyDate = new Date(y, m - 1, d).toLocaleDateString(undefined, {
+                        weekday: 'short',
+                        month: 'short',
+                        day: 'numeric',
+                        year: 'numeric'
+                    });
+                    const totalAmount = booking.total_price != null
+                        ? Math.abs(parseFloat(booking.total_price))
+                        : durationInt * hourlyRate;
+
+                    let paymentTriggered = false;
+                    const proceedToPayment = () => {
+                        if (paymentTriggered) return;
+                        paymentTriggered = true;
+                        clearRedirectTimers();
+                        statusDialogPrimaryBtn.disabled = true;
+                        statusDialogSecondaryBtn.disabled = true;
+                        document.getElementById('statusDialogPrimaryIcon').className = 'fa-solid fa-spinner fa-spin';
+                        document.getElementById('statusDialogPrimaryText').textContent = 'Redirecting to FPX...';
+                        document.getElementById('statusDialogCountdownText').textContent = 'Connecting to FPX gateway...';
+                        payWithFPX(booking.id);
+                    };
+
+                    showStatusDialog({
+                        variant: 'success',
+                        title: 'Request Created!',
+                        message: 'Your court booking request is ready. Proceeding to FPX online banking to confirm your slot.',
+                        primaryText: 'Proceed to Payment',
+                        primaryIcon: 'fa-regular fa-credit-card',
+                        secondaryText: 'Pay Later',
+                        summary: {
+                            id: booking.id,
+                            schedule: `${prettyDate} • ${formatHourLabel(hourInt)} – ${formatHourLabel(endHourInt)}`,
+                            duration: `${durationInt} ${durationInt === 1 ? 'Hour' : 'Hours'}`,
+                            price: `RM${totalAmount.toFixed(2)}`
+                        },
+                        autoRedirectMs: 3000,
+                        onPrimary: proceedToPayment,
+                        onClose: () => {
+                            if (!paymentTriggered) {
+                                loadMyBookings();
+                            }
+                        }
+                    });
+                } else {
+                    let msg = json.message || 'Unable to create booking request.';
+                    if (json.errors) {
+                        const firstKey = Object.keys(json.errors)[0];
+                        msg = json.errors[firstKey][0];
+                    }
+                    showStatusDialog({
+                        variant: 'error',
+                        title: 'Booking Failed',
+                        message: msg,
+                        primaryText: 'Got it'
+                    });
+                }
+            } catch (err) {
+                showStatusDialog({
+                    variant: 'error',
+                    title: 'Network Error',
+                    message: 'Could not reach the server. Please check your connection and try again.',
+                    primaryText: 'Got it'
+                });
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = originalBtnHtml;
+            }
+        }
         async function openProfile() { const modal = document.getElementById('profileModal'); const content = document.getElementById('profileContent'); modal.classList.remove('hidden'); setTimeout(() => { modal.classList.remove('opacity-0'); content.classList.remove('scale-95'); content.classList.add('scale-100'); }, 10); try { const res = await fetch('/api/user', { headers: { 'Authorization': `Bearer ${token}`, 'Accept': 'application/json' } }); const user = await res.json(); document.getElementById('pName').innerText = user.name; document.getElementById('pEmail').innerText = user.email; document.getElementById('pRole').innerText = user.role; document.getElementById('pJoined').innerText = new Date(user.created_at).toLocaleDateString(); } catch(e) { console.error("Failed to load profile"); } }
         function closeProfile() { const modal = document.getElementById('profileModal'); const content = document.getElementById('profileContent'); modal.classList.add('opacity-0'); content.classList.remove('scale-100'); content.classList.add('scale-95'); setTimeout(() => { modal.classList.add('hidden'); }, 200); }
     </script>
