@@ -91,9 +91,6 @@
                 <div id="view-bookings" class="space-y-6 hidden animate-in fade-in duration-300">
                     <div class="flex justify-between items-center">
                         <h1 class="text-2xl font-bold text-slate-800">Booking Management</h1>
-                        <button onclick="initDashboard()" class="text-purple-600 text-sm hover:underline hover:text-purple-800 flex items-center gap-1 transition">
-                            <i class="fa-solid fa-rotate"></i> Refresh List
-                        </button>
                     </div>
 
                     <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
@@ -141,18 +138,25 @@
 
     <script>
         const token = localStorage.getItem('token');
+        const AUTO_REFRESH_MS = 5000;
         let availableCourts = [];
         let allBookingsData = [];
         let editingRows = new Set();
         let bookingChartInstance = null;
         let courtChartInstance = null;
+        let activeTab = 'dashboard';
+        let lastBookingsSnapshot = '';
+        let lastStatsSnapshot = '';
+        let isAutoRefreshing = false;
 
         initDashboard();
+        startAutoRefresh();
 
         function logout() { localStorage.clear(); window.location.href = '/login'; }
 
         // --- NAVIGATION ---
         function switchTab(tabName) {
+            activeTab = tabName;
             ['dashboard', 'bookings'].forEach(t => {
                 document.getElementById(`view-${t}`).classList.add('hidden');
                 document.getElementById(`nav-${t}`).classList.remove('bg-slate-800', 'text-purple-400');
@@ -161,12 +165,50 @@
             document.getElementById(`view-${tabName}`).classList.remove('hidden');
             document.getElementById(`nav-${tabName}`).classList.remove('text-slate-400');
             document.getElementById(`nav-${tabName}`).classList.add('bg-slate-800', 'text-purple-400');
-            if (tabName === 'dashboard') loadStats(); 
+            if (tabName === 'dashboard') {
+                loadStats();
+            } else if (tabName === 'bookings') {
+                refreshBookingsData();
+            }
         }
 
         async function initDashboard() {
             await Promise.all([loadStats(), loadCourts()]);
-            await loadAllBookings();
+            await loadAllBookings(true);
+        }
+
+        async function refreshBookingsData(forceRender = false) {
+            await loadCourts();
+            await loadAllBookings(forceRender);
+        }
+
+        function isInteractingWithBookingsTable() {
+            if (editingRows.size > 0) return true;
+            const focused = document.activeElement;
+            return Boolean(focused && focused.id && focused.id.startsWith('court-select-'));
+        }
+
+        async function runAutoRefresh() {
+            if (document.hidden || isAutoRefreshing) return;
+            isAutoRefreshing = true;
+            try {
+                if (activeTab === 'bookings') {
+                    if (!isInteractingWithBookingsTable()) {
+                        await refreshBookingsData(false);
+                    }
+                } else if (activeTab === 'dashboard') {
+                    await loadStats();
+                }
+            } finally {
+                isAutoRefreshing = false;
+            }
+        }
+
+        function startAutoRefresh() {
+            setInterval(runAutoRefresh, AUTO_REFRESH_MS);
+            document.addEventListener('visibilitychange', () => {
+                if (!document.hidden) runAutoRefresh();
+            });
         }
 
         function parseDbDate(dateStr) {
@@ -193,49 +235,75 @@
                 const json = await res.json();
                 const d = json.data;
                 if(d) {
+                    const statsSnapshot = JSON.stringify(d);
+                    if (statsSnapshot === lastStatsSnapshot) return;
+                    lastStatsSnapshot = statsSnapshot;
+
                     document.getElementById('statBookings').innerText = d.total_bookings;
                     document.getElementById('statCourts').innerText = d.total_courts;
                     document.getElementById('statRevenue').innerText = 'RM' + d.total_revenue;
 
                     if (d.booking_graph) {
-                        const ctxB = document.getElementById('bookingStatusChart').getContext('2d');
-                        if (bookingChartInstance) bookingChartInstance.destroy();
-                        bookingChartInstance = new Chart(ctxB, {
-                            type: 'bar',
-                            data: {
-                                labels: ['Completed', 'Confirmed', 'Pending', 'Cancelled'],
-                                datasets: [{ label: 'Bookings', data: [d.booking_graph.completed, d.booking_graph.confirmed, d.booking_graph.pending, d.booking_graph.cancelled], backgroundColor: ['#3b82f6', '#10b981', '#f59e0b', '#ef4444'], borderWidth: 1 }]
-                            },
-                            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
-                        });
+                        const nextBookingData = [d.booking_graph.completed, d.booking_graph.confirmed, d.booking_graph.pending, d.booking_graph.cancelled];
+                        if (bookingChartInstance) {
+                            bookingChartInstance.data.datasets[0].data = nextBookingData;
+                            bookingChartInstance.update('none');
+                        } else {
+                            const ctxB = document.getElementById('bookingStatusChart').getContext('2d');
+                            bookingChartInstance = new Chart(ctxB, {
+                                type: 'bar',
+                                data: {
+                                    labels: ['Completed', 'Confirmed', 'Pending', 'Cancelled'],
+                                    datasets: [{ label: 'Bookings', data: nextBookingData, backgroundColor: ['#3b82f6', '#10b981', '#f59e0b', '#ef4444'], borderWidth: 1 }]
+                                },
+                                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
+                            });
+                        }
                     }
 
                     if (d.court_graph) {
-                        const ctxC = document.getElementById('courtStatusChart').getContext('2d');
-                        if (courtChartInstance) courtChartInstance.destroy();
-                        courtChartInstance = new Chart(ctxC, {
-                            type: 'doughnut',
-                            data: { labels: ['Active', 'Inactive'], datasets: [{ data: [d.court_graph.active, d.court_graph.inactive], backgroundColor: ['#10b981', '#ef4444'] }] },
-                            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right' } } }
-                        });
+                        const nextCourtData = [d.court_graph.active, d.court_graph.inactive];
+                        if (courtChartInstance) {
+                            courtChartInstance.data.datasets[0].data = nextCourtData;
+                            courtChartInstance.update('none');
+                        } else {
+                            const ctxC = document.getElementById('courtStatusChart').getContext('2d');
+                            courtChartInstance = new Chart(ctxC, {
+                                type: 'doughnut',
+                                data: { labels: ['Active', 'Inactive'], datasets: [{ data: nextCourtData, backgroundColor: ['#10b981', '#ef4444'] }] },
+                                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right' } } }
+                            });
+                        }
                     }
                 }
             } catch(e) {}
         }
 
-        async function loadAllBookings() {
+        async function loadAllBookings(forceRender = false) {
             try {
                 const res = await fetch('/api/bookings', { headers: { 'Authorization': `Bearer ${token}`, 'Accept': 'application/json' } });
+                if (!res.ok) return;
                 const json = await res.json();
-                const tbody = document.getElementById('bookingsTableBody');
-                allBookingsData = json.data || []; 
-                
-                if(allBookingsData.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="7" class="p-8 text-center text-gray-400 italic">No bookings found.</td></tr>';
-                    return;
-                }
+                const nextBookings = json.data || [];
+                const snapshot = JSON.stringify({ bookings: nextBookings, courts: availableCourts });
 
-                tbody.innerHTML = allBookingsData.map(b => {
+                if (!forceRender && snapshot === lastBookingsSnapshot) return;
+
+                lastBookingsSnapshot = snapshot;
+                allBookingsData = nextBookings;
+                renderBookingsTable();
+            } catch(e) {}
+        }
+
+        function renderBookingsTable() {
+            const tbody = document.getElementById('bookingsTableBody');
+
+            if(allBookingsData.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7" class="p-8 text-center text-gray-400 italic">No bookings found.</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = allBookingsData.map(b => {
                     const startObj = parseDbDate(b.start_time);
                     const endObj = parseDbDate(b.end_time);
                     const dateStr = startObj.toLocaleDateString();
@@ -322,12 +390,11 @@
                         </tr>
                     `;
                 }).join('');
-            } catch(e) {}
         }
 
         // --- ACTIONS ---
-        function enterEdit(id) { editingRows.add(id); loadAllBookings(); }
-        function cancelEdit(id) { editingRows.delete(id); loadAllBookings(); }
+        function enterEdit(id) { editingRows.add(id); renderBookingsTable(); }
+        function cancelEdit(id) { editingRows.delete(id); renderBookingsTable(); }
 
         async function saveCourtUpdate(id) {
             const courtId = document.getElementById(`court-select-${id}`).value;
@@ -338,7 +405,7 @@
                     headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json', 'Accept': 'application/json' },
                     body: JSON.stringify({ status: 'confirmed', court_id: courtId })
                 });
-                if(res.ok) { editingRows.delete(id); loadAllBookings(); } else { alert("Failed to assign court."); }
+                if(res.ok) { editingRows.delete(id); await loadAllBookings(true); loadStats(); } else { alert("Failed to assign court."); }
             } catch(e) { alert("Network error"); }
         }
 
@@ -350,7 +417,7 @@
                     headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json', 'Accept': 'application/json' },
                     body: JSON.stringify({ status: status })
                 });
-                if(res.ok) loadAllBookings(); else alert("Update failed.");
+                if(res.ok) { await loadAllBookings(true); loadStats(); } else alert("Update failed.");
             } catch(e) { alert("Network error"); }
         }
 
